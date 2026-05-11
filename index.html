@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pitch Trainer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0c0c10;
+    --surface:  #14141c;
+    --border:   #1e1e2e;
+    --accent:   #7c6cff;
+    --accent2:  #a78bfa;
+    --correct:  #34d399;
+    --wrong:    #f87171;
+    --text:     #e2e2f0;
+    --muted:    #555570;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 20px;
+    user-select: none;
+  }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+  }
+  header h1 {
+    font-size: 0.75rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  /* ── Stats row ── */
+  .stats {
+    display: flex;
+    gap: 20px;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 64px;
+  }
+  .stat-val {
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+  }
+  .stat-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .stat-divider {
+    width: 1px;
+    background: var(--border);
+    height: 36px;
+    align-self: center;
+  }
+
+  /* ── Accuracy bar ── */
+  .acc-track {
+    width: 220px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .acc-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.4s ease, background 0.4s ease;
+    width: 0%;
+  }
+
+  /* ── Play zone ── */
+  .play-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  #play-btn {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 1.8rem;
+    cursor: pointer;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  #play-btn:hover { border-color: var(--accent); box-shadow: 0 0 0 6px rgba(124,108,255,0.12); }
+  #play-btn:active { transform: scale(0.92); }
+  #play-btn.playing {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 6px rgba(124,108,255,0.15), 0 0 20px rgba(124,108,255,0.25);
+    animation: ripple 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes ripple {
+    from { box-shadow: 0 0 0 4px rgba(124,108,255,0.2); }
+    to   { box-shadow: 0 0 0 14px rgba(124,108,255,0); }
+  }
+
+  #feedback {
+    font-size: 0.9rem;
+    height: 1.2rem;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+    transition: color 0.2s;
+    text-align: center;
+  }
+  #feedback.correct { color: var(--correct); }
+  #feedback.wrong   { color: var(--wrong); }
+
+  /* ── Piano keyboard ── */
+  .piano-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .piano {
+    display: flex;
+    position: relative;
+    height: 130px;
+    width: 100%;
+    max-width: 480px;
+    border-radius: 0 0 10px 10px;
+    overflow: hidden;
+  }
+
+  /* White keys */
+  .key-white {
+    flex: 1;
+    background: #e8e8f0;
+    border: 1px solid #9999bb;
+    border-top: none;
+    border-radius: 0 0 7px 7px;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.12s, transform 0.08s;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 8px;
+    font-size: 0.6rem;
+    font-weight: 600;
+    color: #888;
+    letter-spacing: 0.05em;
+    z-index: 1;
+  }
+  .key-white:hover { background: #d0d0e8; }
+  .key-white:active, .key-white.pressed { background: #bbbbd8; transform: scaleY(0.97); transform-origin: top; }
+  .key-white.flash-correct { background: #a8f0d0; border-color: var(--correct); color: var(--correct); }
+  .key-white.flash-wrong   { background: #f0b8b8; border-color: var(--wrong);   color: var(--wrong); }
+  .key-white.reveal        { background: #c8c0ff; border-color: var(--accent);  color: var(--accent); }
+  .key-white.locked        { opacity: 0.3; pointer-events: none; }
+
+  /* Black keys — overlaid absolutely */
+  .black-keys {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .key-black {
+    position: absolute;
+    top: 0;
+    width: 10%;
+    height: 58%;
+    background: #1a1a28;
+    border: 1px solid #000;
+    border-top: none;
+    border-radius: 0 0 5px 5px;
+    cursor: pointer;
+    pointer-events: all;
+    transition: background 0.12s, transform 0.08s;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 5px;
+    font-size: 0.5rem;
+    font-weight: 700;
+    color: #555;
+    letter-spacing: 0.04em;
+  }
+  .key-black:hover { background: #2a2a40; }
+  .key-black:active, .key-black.pressed { background: #111120; transform: scaleY(0.96); transform-origin: top; }
+  .key-black.flash-correct { background: #1a4a38; color: var(--correct); border-color: var(--correct); }
+  .key-black.flash-wrong   { background: #4a1a1a; color: var(--wrong);   border-color: var(--wrong); }
+  .key-black.reveal        { background: #2a2060; color: var(--accent2); border-color: var(--accent); }
+  .key-black.locked        { opacity: 0.3; pointer-events: none; }
+
+  /* ── Streak pips ── */
+  .streak-bar {
+    display: flex;
+    gap: 5px;
+  }
+  .pip {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.2s, transform 0.15s;
+  }
+  .pip.lit { background: var(--accent); }
+  .pip.just-lit { transform: scale(1.4); }
+
+  /* ── Settings ── */
+  .settings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    align-items: center;
+  }
+  .settings label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .settings select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 3px 7px;
+    font-size: 0.72rem;
+    cursor: pointer;
+    appearance: none;
+  }
+  .settings input[type=checkbox] {
+    accent-color: var(--accent);
+    width: 13px; height: 13px;
+  }
+  .settings .sep { width: 1px; height: 16px; background: var(--border); }
+
+  .hint {
+    font-size: 0.65rem;
+    color: #333348;
+    letter-spacing: 0.05em;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header><h1>Pitch Trainer</h1></header>
+
+<!-- Stats -->
+<div class="stats">
+  <div class="stat">
+    <span class="stat-val" id="score-val">0</span>
+    <span class="stat-label">Score</span>
+  </div>
+  <div class="stat-divider"></div>
+  <div class="stat">
+    <span class="stat-val" id="streak-val">0</span>
+    <span class="stat-label">Streak</span>
+  </div>
+  <div class="stat-divider"></div>
+  <div class="stat">
+    <span class="stat-val" id="acc-val">—</span>
+    <span class="stat-label">Accuracy</span>
+  </div>
+  <div class="stat-divider"></div>
+  <div class="stat">
+    <span class="stat-val" id="best-val">0</span>
+    <span class="stat-label">Best</span>
+  </div>
+</div>
+
+<div class="acc-track"><div class="acc-fill" id="acc-fill"></div></div>
+
+<!-- Play button -->
+<div class="play-zone">
+  <button id="play-btn" title="Play (Space)">▶</button>
+  <div id="feedback">Press ▶ to hear a note</div>
+</div>
+
+<!-- Streak pips -->
+<div class="streak-bar" id="streak-bar"></div>
+
+<!-- Piano keyboard -->
+<div class="piano-wrap">
+  <div class="piano" id="piano"></div>
+  <div class="black-keys" id="black-keys"></div>
+</div>
+
+<!-- Settings -->
+<div class="settings">
+  <label>Range
+    <select id="range-select">
+      <option value="white">White keys</option>
+      <option value="chromatic" selected>Chromatic</option>
+    </select>
+  </label>
+  <div class="sep"></div>
+  <label>Octave
+    <select id="octave-select">
+      <option value="4" selected>4 only</option>
+      <option value="34">3 – 4</option>
+      <option value="45">4 – 5</option>
+      <option value="345">3 – 5</option>
+    </select>
+  </label>
+  <div class="sep"></div>
+  <label>Tone
+    <select id="wave-select">
+      <option value="sine" selected>Sine</option>
+      <option value="triangle">Triangle</option>
+      <option value="sawtooth">Sawtooth</option>
+    </select>
+  </label>
+  <div class="sep"></div>
+  <label><input type="checkbox" id="auto-advance"> Auto-next</label>
+</div>
+
+<div class="hint">SPACE · replay &nbsp;|&nbsp; click key · guess &nbsp;|&nbsp; R · reset</div>
+
+<script>
+// ── Note data ──────────────────────────────────────────────
+const CHROMATIC = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const WHITE_NOTES = ['C','D','E','F','G','A','B'];
+const IS_BLACK = {'C#':true,'D#':true,'F#':true,'G#':true,'A#':true};
+
+// Black key positions as % offset from left of each white key group (7 white keys = 1 octave)
+// C# sits between C(0) and D(1) → offset ≈ 11.9% + half white key
+const WHITE_POS = {C:0,D:1,E:2,F:3,G:4,A:5,B:6}; // index among whites
+
+function noteFreq(note, octave) {
+  const semis = (octave - 4) * 12 + CHROMATIC.indexOf(note) - 9;
+  return 440 * Math.pow(2, semis / 12);
+}
+
+// ── Audio ──────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq, duration = 1.4) {
+  const ac = getCtx();
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.connect(gain); gain.connect(ac.destination);
+  osc.type = document.getElementById('wave-select').value;
+  osc.frequency.value = freq;
+  const t = ac.currentTime;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.22, t + 0.015);
+  gain.gain.setValueAtTime(0.22, t + duration - 0.18);
+  gain.gain.linearRampToValueAtTime(0, t + duration);
+  osc.start(t); osc.stop(t + duration);
+  return duration * 1000;
+}
+
+// ── State ──────────────────────────────────────────────────
+let target = null;
+let answered = false;
+let score = 0, streak = 0, best = 0;
+let totalAnswered = 0, totalCorrect = 0;
+const STREAK_MAX = 10;
+let playTimer = null, advanceTimer = null;
+
+// ── Helpers ────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+function getActiveNotes() {
+  return $('range-select').value === 'white' ? WHITE_NOTES : CHROMATIC;
+}
+function getOctaves() {
+  const v = $('octave-select').value;
+  return v === '4' ? [4] : v === '34' ? [3,4] : v === '45' ? [4,5] : [3,4,5];
+}
+
+function pickTarget() {
+  const notes = getActiveNotes();
+  const octs  = getOctaves();
+  return {
+    note: notes[Math.floor(Math.random() * notes.length)],
+    octave: octs[Math.floor(Math.random() * octs.length)]
+  };
+}
+
+// ── Piano rendering ────────────────────────────────────────
+function buildPiano() {
+  const piano = $('piano');
+  const blackLayer = $('black-keys');
+  piano.innerHTML = '';
+  blackLayer.innerHTML = '';
+
+  const active = getActiveNotes();
+  const whiteCount = WHITE_NOTES.length; // 7 per octave (we only show 1 octave of labels)
+
+  // White keys
+  WHITE_NOTES.forEach(n => {
+    const key = document.createElement('div');
+    key.className = 'key-white' + (active.includes(n) ? '' : ' locked');
+    key.dataset.note = n;
+    key.textContent = n;
+    key.addEventListener('click', () => guess(n));
+    piano.appendChild(key);
+  });
+
+  // Black keys — positioned absolutely as percentage of piano width
+  // 7 white keys → each white key = 100/7 % wide
+  // Black key sits centered between two whites
+  const whiteW = 100 / 7;
+  const blackW = whiteW * 0.65;
+  // Offsets: after C, D, F, G, A (i.e. before D, E, G, A, B in white index)
+  const blackMap = {
+    'C#': WHITE_POS['C'] + 0.7,
+    'D#': WHITE_POS['D'] + 0.7,
+    'F#': WHITE_POS['F'] + 0.7,
+    'G#': WHITE_POS['G'] + 0.7,
+    'A#': WHITE_POS['A'] + 0.7,
+  };
+
+  CHROMATIC.filter(n => IS_BLACK[n]).forEach(n => {
+    const key = document.createElement('div');
+    key.className = 'key-black' + (active.includes(n) ? '' : ' locked');
+    key.dataset.note = n;
+    key.textContent = n;
+    const left = blackMap[n] * whiteW;
+    key.style.left = (left - blackW / 2) + '%';
+    key.style.width = blackW + '%';
+    key.addEventListener('click', () => guess(n));
+    blackLayer.appendChild(key);
+  });
+}
+
+function clearFlash() {
+  document.querySelectorAll('.key-white, .key-black').forEach(k => {
+    k.classList.remove('flash-correct', 'flash-wrong', 'reveal');
+  });
+}
+
+function flashKey(note, cls) {
+  const k = document.querySelector(`[data-note="${note}"]`);
+  if (k) k.classList.add(cls);
+}
+
+// ── Stats UI ───────────────────────────────────────────────
+function updateStats() {
+  $('score-val').textContent  = score;
+  $('streak-val').textContent = streak;
+  $('best-val').textContent   = best;
+  if (totalAnswered === 0) {
+    $('acc-val').textContent = '—';
+    $('acc-fill').style.width = '0%';
+    $('acc-fill').style.background = 'var(--accent)';
+  } else {
+    const pct = Math.round((totalCorrect / totalAnswered) * 100);
+    $('acc-val').textContent = pct + '%';
+    $('acc-fill').style.width = pct + '%';
+    $('acc-fill').style.background =
+      pct >= 80 ? 'var(--correct)' : pct >= 50 ? 'var(--accent)' : 'var(--wrong)';
+  }
+}
+
+function updateStreakBar() {
+  const bar = $('streak-bar');
+  bar.innerHTML = '';
+  for (let i = 0; i < STREAK_MAX; i++) {
+    const pip = document.createElement('div');
+    pip.className = 'pip' + (i < streak ? ' lit' : '');
+    if (i === streak - 1 && streak > 0) pip.classList.add('just-lit');
+    bar.appendChild(pip);
+    if (pip.classList.contains('just-lit'))
+      setTimeout(() => pip.classList.remove('just-lit'), 200);
+  }
+}
+
+function setFeedback(msg, cls = 'info') {
+  const el = $('feedback');
+  el.textContent = msg;
+  el.className = cls;
+}
+
+// ── Play / Round logic ─────────────────────────────────────
+function doPlay() {
+  const btn = $('play-btn');
+  btn.classList.add('playing');
+  btn.textContent = '♪';
+  const ms = playTone(noteFreq(target.note, target.octave));
+  if (playTimer) clearTimeout(playTimer);
+  playTimer = setTimeout(() => {
+    btn.classList.remove('playing');
+    btn.textContent = '▶';
+  }, ms);
+}
+
+function startRound() {
+  if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; }
+  clearFlash();
+  answered = false;
+  target = pickTarget();
+  setFeedback('What note is this?');
+  buildPiano();
+  doPlay();
+}
+
+function guess(note) {
+  if (!target || answered) return;
+  answered = true;
+  totalAnswered++;
+  clearFlash();
+
+  const correct = note === target.note;
+  const octLabel = getOctaves().length > 1 ? ` (${target.note}${target.octave})` : '';
+
+  if (correct) {
+    totalCorrect++;
+    score++;
+    streak++;
+    if (streak > best) best = streak;
+    flashKey(note, 'flash-correct');
+    setFeedback(`✓ Correct${octLabel}`, 'correct');
+  } else {
+    streak = 0;
+    flashKey(note, 'flash-wrong');
+    flashKey(target.note, 'reveal');
+    const octLabelFull = getOctaves().length > 1 ? `${target.note}${target.octave}` : target.note;
+    setFeedback(`✗ It was ${octLabelFull}`, 'wrong');
+  }
+
+  updateStats();
+  updateStreakBar();
+
+  $('play-btn').classList.remove('playing');
+  $('play-btn').textContent = '▶';
+
+  if ($('auto-advance').checked) {
+    advanceTimer = setTimeout(startRound, correct ? 900 : 1400);
+  }
+}
+
+// ── Keyboard shortcuts ─────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!target || answered) startRound();
+    else doPlay();
+  }
+  if (e.key.toLowerCase() === 'r') {
+    score = 0; streak = 0; best = 0;
+    totalAnswered = 0; totalCorrect = 0;
+    target = null; answered = false;
+    clearFlash(); updateStats(); updateStreakBar();
+    setFeedback('Stats reset — press ▶ to start');
+  }
+});
+
+// Settings changes
+['range-select','octave-select'].forEach(id => {
+  $(id).addEventListener('change', () => {
+    target = null; answered = false;
+    buildPiano();
+    setFeedback('Settings changed — press ▶ to start');
+  });
+});
+
+// ── Init ───────────────────────────────────────────────────
+buildPiano();
+updateStats();
+updateStreakBar();
+</script>
+</body>
+</html>
